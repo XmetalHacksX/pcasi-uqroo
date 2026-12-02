@@ -20,6 +20,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 use App\Enums\StatusEnum;
+use App\Support\FormValidationRules;
 
 class TicketForm
 {
@@ -393,6 +394,8 @@ class TicketForm
                 $formName = $field->step->form->name;
                 $component->required(fn(Get $get) => $get('../../ticket_group') === $formName);
             }
+
+            FormValidationRules::applyToComponent($component, $field);
 
             // Visibilidades condicionales específicas heredadas
             if ($field->name === 'witnesses_details') {

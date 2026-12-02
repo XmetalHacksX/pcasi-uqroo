@@ -18,6 +18,7 @@ class DynamicFormField extends Model
         'options',
         'placeholder',
         'helper_text',
+        'validation_rules',
         'is_required',
         'is_active',
         'sort_order',
@@ -25,6 +26,7 @@ class DynamicFormField extends Model
 
     protected $casts = [
         'options' => 'array',
+        'validation_rules' => 'array',
         'is_required' => 'boolean',
         'is_active' => 'boolean',
     ];

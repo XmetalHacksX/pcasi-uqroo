@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Support\FormValidationRules;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\Select;
@@ -13,22 +14,29 @@ class UserForm
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required()
-                    ->maxLength(255),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('name')->required(),
+                    min: 3,
+                    max: 255,
+                    rule: FormValidationRules::RULE_LETTERS_SPACES
+                ),
 
                 TextInput::make('email')
                     ->label('Correo electrónico')
                     ->email()
                     ->required()
+                    ->maxLength(255)
                     ->unique(ignoreRecord: true),
 
                 TextInput::make('azure_id')
                     ->label('Azure ID')
                     ->disabled(),
 
-                TextInput::make('user_type')
-                    ->label('Tipo de Usuario'),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('user_type')->label('Tipo de Usuario'),
+                    min: 2,
+                    max: 50
+                ),
 
                 // --- CAMPO CORREGIDO ---
                 Select::make('roles')

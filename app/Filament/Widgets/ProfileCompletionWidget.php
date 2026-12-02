@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\UserProfile;
+use App\Support\FormValidationRules;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -61,43 +62,7 @@ class ProfileCompletionWidget extends Widget implements HasSchemas, HasActions
                 return $profile ? $profile->toArray() : [];
             })
             // Reutilizamos los campos del formulario principal
-            ->form([
-                TextInput::make('phone')
-                    ->label('Teléfono')
-                    ->tel()
-                    ->required(),
-                TextInput::make('age')
-                    ->label('Edad')
-                    ->numeric()
-                    ->required()
-                    ->minValue(16),
-                Select::make('gender')
-                    ->label('Género')
-                    ->options([
-                        'Masculino' => 'Masculino',
-                        'Femenino' => 'Femenino',
-                        'No binario' => 'No binario',
-                        'Prefiero no decir' => 'Prefiero no decir',
-                    ])->required(),
-                Select::make('sex')
-                    ->label('Sexo')
-                    ->options([
-                        'Hombre' => 'Hombre',
-                        'Mujer' => 'Mujer',
-                        'Prefiero no decir' => 'Prefiero no decir',
-                    ])->required(),
-                Select::make('vulnerable_group')
-                    ->label('¿Grupo vulnerable?')
-                    ->options([
-                        'No' => 'No',
-                        'Persona con discapacidad' => 'Persona con discapacidad',
-                        'Adulto mayor' => 'Adulto mayor',
-                        'Comunidad indígena' => 'Comunidad indígena',
-                        'LGBTTTIQ+' => 'LGBTTTIQ+',
-                        'Migrante' => 'Migrante',
-                        'Prefiero no decir' => 'Prefiero no decir',
-                    ])->required(),
-            ])
+            ->form($this->getProfileFields())
             ->action(function (array $data) {
                 UserProfile::updateOrCreate(
                     ['user_id' => auth()->id()],
@@ -116,54 +81,69 @@ class ProfileCompletionWidget extends Widget implements HasSchemas, HasActions
     public function profileForm(Schema $schema): Schema
     {
         return $schema
-            ->schema([
-                TextInput::make('phone')
-                    ->label('Teléfono')
-                    ->tel()
-                    ->required()
-                    ->maxLength(15),
-
-                TextInput::make('age')
-                    ->label('Edad')
-                    ->numeric()
-                    ->required()
-                    ->minValue(16)
-                    ->maxValue(100),
-
-                Select::make('gender')
-                    ->label('Género')
-                    ->options([
-                        'Masculino'         => 'Masculino',
-                        'Femenino'          => 'Femenino',
-                        'No binario'        => 'No binario',
-                        'Prefiero no decir' => 'Prefiero no decir',
-                    ])
-                    ->required(),
-
-                Select::make('sex')
-                    ->label('Sexo')
-                    ->options([
-                        'Hombre'            => 'Hombre',
-                        'Mujer'             => 'Mujer',
-                        'Prefiero no decir' => 'Prefiero no decir',
-                    ])
-                    ->required(),
-
-                Select::make('vulnerable_group')
-                    ->label('¿Se identifica con algún grupo vulnerable?')
-                    ->options([
-                        'No'                       => 'No',
-                        'Persona con discapacidad' => 'Persona con discapacidad',
-                        'Adulto mayor'             => 'Adulto mayor',
-                        'Comunidad indígena'       => 'Comunidad indígena',
-                        'LGBTTTIQ+'                => 'LGBTTTIQ+',
-                        'Migrante'                 => 'Migrante',
-                        'Prefiero no decir'        => 'Prefiero no decir',
-                    ])
-                    ->required(),
-            ])
+            ->schema($this->getProfileFields())
             ->columns(2)
             ->statePath('data');
+    }
+
+    /**
+     * Campos y validaciones compartidas entre el widget inicial y el modal de edición.
+     */
+    protected function getProfileFields(): array
+    {
+        return [
+            TextInput::make('phone')
+                ->label('Teléfono')
+                ->tel()
+                ->required()
+                ->minLength(10)
+                ->maxLength(15)
+                ->regex(FormValidationRules::PATTERN_DIGITS_ONLY)
+                ->validationMessages([
+                    'regex' => 'El teléfono debe contener únicamente entre 10 y 15 dígitos numéricos.',
+                ])
+                ->helperText('Solo dígitos (ej. 9831234567).'),
+
+            TextInput::make('age')
+                ->label('Edad')
+                ->numeric()
+                ->integer()
+                ->required()
+                ->minValue(16)
+                ->maxValue(100),
+
+            Select::make('gender')
+                ->label('Género')
+                ->options([
+                    'Masculino'         => 'Masculino',
+                    'Femenino'          => 'Femenino',
+                    'No binario'        => 'No binario',
+                    'Prefiero no decir' => 'Prefiero no decir',
+                ])
+                ->required(),
+
+            Select::make('sex')
+                ->label('Sexo')
+                ->options([
+                    'Hombre'            => 'Hombre',
+                    'Mujer'             => 'Mujer',
+                    'Prefiero no decir' => 'Prefiero no decir',
+                ])
+                ->required(),
+
+            Select::make('vulnerable_group')
+                ->label('¿Se identifica con algún grupo vulnerable?')
+                ->options([
+                    'No'                       => 'No',
+                    'Persona con discapacidad' => 'Persona con discapacidad',
+                    'Adulto mayor'             => 'Adulto mayor',
+                    'Comunidad indígena'       => 'Comunidad indígena',
+                    'LGBTTTIQ+'                => 'LGBTTTIQ+',
+                    'Migrante'                 => 'Migrante',
+                    'Prefiero no decir'        => 'Prefiero no decir',
+                ])
+                ->required(),
+        ];
     }
 
     public function save(): void

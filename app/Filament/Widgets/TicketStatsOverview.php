@@ -16,53 +16,13 @@ class TicketStatsOverview extends BaseWidget
      */
     protected function getBaseQuery(): Builder
     {
-        $user  = auth()->user();
-        $query = Ticket::query();
-
-        // Admin y Super Admin ven todo
-        if ($user->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
-            return $query;
-        }
-
-        // Obtenemos los campus asignados al responsable
-        $campusIds = $user->campuses->pluck('id');
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
-            return $query
-                ->where('ticket_group', 'INFRAESTRUCTURA')
-                ->whereHas('ticketInfraDetail', fn($q) => $q->whereIn('campus_id', $campusIds));
-        }
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
-            return $query
-                ->where('ticket_group', 'SGC')
-                ->whereHas('ticketSgcDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds));
-                    });
-                });
-        }
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
-            return $query
-                ->where('ticket_group', 'GENERO')
-                ->whereHas('ticketGenderDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereIn('campus_id', $campusIds);
-                    });
-                });
-        }
-
-        // Usuario normal: solo sus propios reportes
-        return $query->where('reporter_id', $user->id);
+        return Ticket::query()->visibleTo(auth()->user());
     }
 
     protected function getStats(): array
     {
         $user = auth()->user();
+        $currentYear = now()->year;
 
         $tituloTotal = $user->hasAnyRole([
             RolesEnum::SUPER_ADMIN->value,
@@ -72,9 +32,11 @@ class TicketStatsOverview extends BaseWidget
             RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value,
         ]) ? 'Total de Tickets' : 'Mis Reportes';
 
+        $currentYearCount = $this->getBaseQuery()->forYear($currentYear)->count();
+
         return [
             Stat::make($tituloTotal, $this->getBaseQuery()->count())
-                ->description('Registrados en el sistema')
+                ->description("En {$currentYear}: {$currentYearCount} registrados")
                 ->descriptionIcon('heroicon-m-rectangle-stack')
                 ->color('primary'),
 

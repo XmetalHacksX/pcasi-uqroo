@@ -22,6 +22,11 @@ class TicketsByTypeChart extends ChartWidget
         return 'Comparativa de Estatus por Área';
     }
 
+    protected function getFilters(): ?array
+    {
+        return ['all' => 'Todos los años'] + Ticket::availableYears();
+    }
+
     protected function getType(): string
     {
         return 'bar';
@@ -29,32 +34,42 @@ class TicketsByTypeChart extends ChartWidget
 
     protected function getData(): array
     {
+        $baseQuery = Ticket::query();
+        if ($this->filter && $this->filter !== 'all') {
+            $baseQuery->forYear((int) $this->filter);
+        }
+
+        $countBy = fn (string $group, array $statusIds): int => (clone $baseQuery)
+            ->where('ticket_group', $group)
+            ->whereIn('status_id', $statusIds)
+            ->count();
+
         return [
             'datasets' => [
                 [
                     'label' => 'Nuevos',
                     'data' => [
-                        Ticket::where('ticket_group', 'SGC')->where('status_id', StatusEnum::NUEVO->id())->count(),
-                        Ticket::where('ticket_group', 'INFRAESTRUCTURA')->where('status_id', StatusEnum::NUEVO->id())->count(),
-                        Ticket::where('ticket_group', 'GENERO')->where('status_id', StatusEnum::NUEVO->id())->count(),
+                        $countBy('SGC', [StatusEnum::NUEVO->id()]),
+                        $countBy('INFRAESTRUCTURA', [StatusEnum::NUEVO->id()]),
+                        $countBy('GENERO', [StatusEnum::NUEVO->id()]),
                     ],
                     'backgroundColor' => '#ef4444', // Rojo
                 ],
                 [
                     'label' => 'En Atención',
                     'data' => [
-                        Ticket::where('ticket_group', 'SGC')->whereIn('status_id', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()])->count(),
-                        Ticket::where('ticket_group', 'INFRAESTRUCTURA')->whereIn('status_id', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()])->count(),
-                        Ticket::where('ticket_group', 'GENERO')->whereIn('status_id', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()])->count(),
+                        $countBy('SGC', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()]),
+                        $countBy('INFRAESTRUCTURA', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()]),
+                        $countBy('GENERO', [StatusEnum::ASIGNADO->id(), StatusEnum::EN_PROCESO->id()]),
                     ],
                     'backgroundColor' => '#eab308', // Amarillo
                 ],
                 [
                     'label' => 'Cerrados',
                     'data' => [
-                        Ticket::where('ticket_group', 'SGC')->whereIn('status_id', StatusEnum::closedIds())->count(),
-                        Ticket::where('ticket_group', 'INFRAESTRUCTURA')->whereIn('status_id', StatusEnum::closedIds())->count(),
-                        Ticket::where('ticket_group', 'GENERO')->whereIn('status_id', StatusEnum::closedIds())->count(),
+                        $countBy('SGC', StatusEnum::closedIds()),
+                        $countBy('INFRAESTRUCTURA', StatusEnum::closedIds()),
+                        $countBy('GENERO', StatusEnum::closedIds()),
                     ],
                     'backgroundColor' => '#22c55e', // Verde
                 ],

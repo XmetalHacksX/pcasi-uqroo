@@ -40,45 +40,7 @@ class TicketsStatusChart extends ChartWidget
      */
     protected function getBaseQuery(): Builder
     {
-        $user  = auth()->user();
-        $query = Ticket::query();
-
-        if ($user->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
-            return $query;
-        }
-
-        $campusIds = $user->campuses->pluck('id');
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
-            return $query
-                ->where('ticket_group', 'INFRAESTRUCTURA')
-                ->whereHas('ticketInfraDetail', fn($q) => $q->whereIn('campus_id', $campusIds));
-        }
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
-            return $query
-                ->where('ticket_group', 'SGC')
-                ->whereHas('ticketSgcDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds));
-                    });
-                });
-        }
-
-        if ($user->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
-            return $query
-                ->where('ticket_group', 'GENERO')
-                ->whereHas('ticketGenderDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereIn('campus_id', $campusIds);
-                    });
-                });
-        }
-
-        return $query;
+        return Ticket::query()->visibleTo(auth()->user());
     }
 
     protected function getData(): array

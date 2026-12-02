@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Campuses\Schemas;
 
+use App\Support\FormValidationRules;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 
@@ -11,8 +12,9 @@ class CampusForm
     {
         return $schema
             ->components([
-                TextInput::make('name')
-                    ->required(),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('name')->required()->unique(ignoreRecord: true)
+                ),
             ]);
     }
 }

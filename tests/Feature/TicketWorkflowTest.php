@@ -69,6 +69,94 @@ class TicketWorkflowTest extends TestCase
         $this->assertStringStartsWith('INFRA-' . now()->year . '-', $infraTicket->folio);
     }
 
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function it_resets_folio_sequence_every_year_and_continues_from_existing_max(): void
+    {
+        $reporter = User::factory()->create();
+
+        // Simular que en 2026 ya existía el folio 400
+        Ticket::create([
+            'folio' => 'SGC-2026-0400',
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'SGC',
+            'status_id' => StatusEnum::NUEVO->id(),
+        ]);
+
+        \Illuminate\Support\Carbon::setTestNow('2026-12-31 23:55:00');
+        $lastOf2026 = Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'SGC',
+            'status_id' => StatusEnum::NUEVO->id(),
+        ]);
+        $this->assertSame('SGC-2026-0401', $lastOf2026->folio);
+
+        // Al cambiar al 1 de enero de 2027 debe reiniciar en 0001
+        \Illuminate\Support\Carbon::setTestNow('2027-01-01 00:05:00');
+        $firstOf2027 = Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'SGC',
+            'status_id' => StatusEnum::NUEVO->id(),
+        ]);
+        $secondOf2027 = Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'SGC',
+            'status_id' => StatusEnum::NUEVO->id(),
+        ]);
+
+        $this->assertSame('SGC-2027-0001', $firstOf2027->folio);
+        $this->assertSame('SGC-2027-0002', $secondOf2027->folio);
+
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function it_filters_and_summarizes_annual_ticket_counts(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolesEnum::ADMIN->value);
+        $reporter = User::factory()->create();
+
+        \Illuminate\Support\Carbon::setTestNow('2025-06-15 12:00:00');
+        Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'SGC',
+            'status_id' => StatusEnum::RESUELTO->id(),
+        ]);
+
+        \Illuminate\Support\Carbon::setTestNow('2026-03-10 10:00:00');
+        Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'INFRAESTRUCTURA',
+            'status_id' => StatusEnum::NUEVO->id(),
+        ]);
+        Ticket::create([
+            'reporter_id' => $reporter->id,
+            'ticket_group' => 'GENERO',
+            'status_id' => StatusEnum::EN_PROCESO->id(),
+        ]);
+
+        \Illuminate\Support\Carbon::setTestNow();
+
+        $this->assertSame(1, Ticket::forYear(2025)->count());
+        $this->assertSame(2, Ticket::forYear(2026)->count());
+        $this->assertArrayHasKey(2025, Ticket::availableYears());
+        $this->assertArrayHasKey(2026, Ticket::availableYears());
+
+        $this->actingAs($admin);
+        $widget = new \App\Filament\Widgets\AnnualTicketsSummaryWidget();
+        $summary = $widget->getAnnualSummary()->keyBy('year');
+
+        $this->assertSame(2, $summary[2026]['total']);
+        $this->assertSame(1, $summary[2026]['infraestructura']);
+        $this->assertSame(1, $summary[2026]['genero']);
+        $this->assertSame(1, $summary[2026]['nuevos']);
+        $this->assertSame(1, $summary[2026]['en_atencion']);
+
+        $this->assertSame(1, $summary[2025]['total']);
+        $this->assertSame(1, $summary[2025]['sgc']);
+        $this->assertSame(1, $summary[2025]['cerrados']);
+    }
+
     /** @test */
     public function it_records_history_on_creation_and_updates()
     {

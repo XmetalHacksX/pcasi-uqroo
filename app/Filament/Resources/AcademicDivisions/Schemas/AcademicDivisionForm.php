@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AcademicDivisions\Schemas;
 
+use App\Support\FormValidationRules;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -15,9 +16,15 @@ class AcademicDivisionForm
                 Select::make('campus_id')
                     ->relationship('campus', 'name')
                     ->required(),
-                TextInput::make('name')
-                    ->required(),
-                TextInput::make('acronym'),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('name')->required()
+                ),
+                TextInput::make('acronym')
+                    ->maxLength(20)
+                    ->regex(FormValidationRules::PATTERN_CODE)
+                    ->validationMessages([
+                        'regex' => 'El acrónimo solo permite letras, números, guiones y guiones bajos.',
+                    ]),
             ]);
     }
 }

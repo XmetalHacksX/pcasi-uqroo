@@ -6,6 +6,7 @@ use App\Filament\Resources\DynamicFormResource\Pages\CreateDynamicForm;
 use App\Filament\Resources\DynamicFormResource\Pages\EditDynamicForm;
 use App\Filament\Resources\DynamicFormResource\Pages\ListDynamicForms;
 use App\Models\DynamicForm;
+use App\Support\FormValidationRules;
 use BackedEnum;
 use Filament\Schemas\Components\Grid;
 use Filament\Forms\Components\KeyValue;
@@ -155,6 +156,34 @@ class DynamicFormResource extends Resource
                                                     ->label('¿Activo?')
                                                     ->default(true)
                                                     ->inline(false),
+                                            ]),
+
+                                        Grid::make(4)
+                                            ->visible(fn (Get $get) => in_array($get('type'), ['text', 'textarea', 'date'], true))
+                                            ->schema([
+                                                TextInput::make('validation_rules.min_length')
+                                                    ->label('Mín. caracteres')
+                                                    ->numeric()
+                                                    ->minValue(1)
+                                                    ->visible(fn (Get $get) => in_array($get('type'), ['text', 'textarea'], true)),
+
+                                                TextInput::make('validation_rules.max_length')
+                                                    ->label('Máx. caracteres')
+                                                    ->numeric()
+                                                    ->minValue(1)
+                                                    ->visible(fn (Get $get) => in_array($get('type'), ['text', 'textarea'], true)),
+
+                                                TextInput::make('validation_rules.min_words')
+                                                    ->label('Mín. palabras')
+                                                    ->numeric()
+                                                    ->minValue(1)
+                                                    ->visible(fn (Get $get) => in_array($get('type'), ['text', 'textarea'], true)),
+
+                                                Select::make('validation_rules.character_rule')
+                                                    ->label('Restricción de caracteres / fecha')
+                                                    ->options(FormValidationRules::characterRuleOptions())
+                                                    ->default(FormValidationRules::RULE_NONE)
+                                                    ->native(false),
                                             ]),
                                     ]),
                             ]),

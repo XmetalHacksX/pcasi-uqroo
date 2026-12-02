@@ -4,11 +4,13 @@ namespace App\Filament\Resources\Tickets\Tables;
 
 use App\Enums\RolesEnum;
 use App\Enums\StatusEnum;
+use App\Models\Ticket;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class TicketsTable
@@ -53,7 +55,26 @@ class TicketsTable
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
-                //
+                SelectFilter::make('year')
+                    ->label('Año')
+                    ->options(fn () => Ticket::availableYears())
+                    ->query(function ($query, array $data) {
+                        if (filled($data['value'] ?? null)) {
+                            $query->forYear((int) $data['value']);
+                        }
+                    }),
+
+                SelectFilter::make('ticket_group')
+                    ->label('Área / Tipo')
+                    ->options([
+                        'SGC'             => 'SGC',
+                        'GENERO'          => 'Género',
+                        'INFRAESTRUCTURA' => 'Infraestructura',
+                    ]),
+
+                SelectFilter::make('status_id')
+                    ->label('Estatus')
+                    ->relationship('status', 'name'),
             ])
             ->recordActions([
                 ViewAction::make(),

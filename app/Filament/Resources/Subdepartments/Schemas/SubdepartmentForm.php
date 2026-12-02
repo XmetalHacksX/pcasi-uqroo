@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Subdepartments\Schemas;
 
+use App\Support\FormValidationRules;
 use Filament\Schemas\Schema;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -20,11 +21,12 @@ class SubdepartmentForm
                     ->preload()
                     ->columnSpanFull(),
 
-                TextInput::make('name')
-                    ->label('Nombre del Subdepartamento / Oficina (Ej. Oficina de la DGSE)')
-                    ->required()
-                    ->maxLength(255)
-                    ->columnSpanFull(),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('name')
+                        ->label('Nombre del Subdepartamento / Oficina (Ej. Oficina de la DGSE)')
+                        ->required()
+                        ->columnSpanFull()
+                ),
             ]);
     }
 }

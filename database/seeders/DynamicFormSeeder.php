@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\DynamicForm;
 use App\Models\DynamicFormStep;
 use App\Models\DynamicFormField;
+use App\Support\FormValidationRules;
 use Illuminate\Database\Seeder;
 
 class DynamicFormSeeder extends Seeder
@@ -33,6 +34,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Ej. Juan Pérez',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 3,
+                    'max_length' => 150,
+                    'character_rule' => FormValidationRules::RULE_LETTERS_SPACES,
+                ],
                 'is_required' => false,
                 'sort_order' => 10,
             ],
@@ -117,6 +123,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Describe detalladamente los hechos...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 30,
+                    'max_length' => 2000,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => true,
                 'sort_order' => 90,
             ]
@@ -148,6 +159,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Ej. Nombre Completo',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 3,
+                    'max_length' => 150,
+                    'character_rule' => FormValidationRules::RULE_LETTERS_SPACES,
+                ],
                 'is_required' => true,
                 'sort_order' => 10,
             ],
@@ -222,6 +238,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Escriba el cargo o detalles específicos...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 3,
+                    'max_length' => 255,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => false,
                 'sort_order' => 80,
             ],
@@ -246,6 +267,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Describe lo sucedido con fechas, horas y lugares...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 100,
+                    'max_length' => 5000,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => true,
                 'sort_order' => 100,
             ],
@@ -279,6 +305,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Ej. Nombre completo y teléfono/correo...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 5,
+                    'max_length' => 1000,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => false,
                 'sort_order' => 130,
             ],
@@ -327,6 +358,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Describe qué respuesta obtuviste...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 10,
+                    'max_length' => 1000,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => false,
                 'sort_order' => 170,
             ]
@@ -418,6 +454,11 @@ class DynamicFormSeeder extends Seeder
                 'options' => null,
                 'placeholder' => 'Describe detalladamente el problema y su ubicación exacta...',
                 'helper_text' => null,
+                'validation_rules' => [
+                    'min_length' => 30,
+                    'max_length' => 2000,
+                    'character_rule' => FormValidationRules::RULE_ALPHANUMERIC_PUNCTUATION,
+                ],
                 'is_required' => true,
                 'sort_order' => 60,
             ]

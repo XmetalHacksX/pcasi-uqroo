@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EducationalPrograms\Schemas;
 
+use App\Support\FormValidationRules;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -29,9 +30,11 @@ class EducationalProgramForm
                     ->preload()
                     ->required(),
 
-                TextInput::make('name')
-                    ->label('Nombre del Programa')
-                    ->required(),
+                FormValidationRules::applyCatalogTextValidation(
+                    TextInput::make('name')
+                        ->label('Nombre del Programa')
+                        ->required()
+                ),
             ]);
     }
 }
