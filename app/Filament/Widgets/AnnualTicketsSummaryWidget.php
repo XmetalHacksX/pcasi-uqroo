@@ -20,11 +20,8 @@ class AnnualTicketsSummaryWidget extends Widget
     public static function canView(): bool
     {
         return auth()->check() && auth()->user()->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value,
-            RolesEnum::RESPONSABLE_SGC->value,
-            RolesEnum::RESPONSABLE_GENERO->value,
-            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value,
+            ...RolesEnum::globalReportRoles(),
+            ...RolesEnum::responsibleRoles(),
         ]);
     }
 
@@ -37,7 +34,7 @@ class AnnualTicketsSummaryWidget extends Widget
     {
         $user = auth()->user();
         $tickets = Ticket::query()
-            ->visibleTo($user)
+            ->forReports($user)
             ->select(['id', 'ticket_group', 'status_id', 'created_at'])
             ->get();
 

@@ -26,7 +26,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::before(function ($user, $ability) {
+        Gate::before(function ($user, $ability, array $arguments = []) {
+            // Nunca omitir TicketPolicy para tickets: garantiza el aislamiento estricto
+            // de confidencialidad en expedientes de GÉNERO y la separación de roles.
+            $target = $arguments[0] ?? null;
+            if ($target instanceof \App\Models\Ticket || $target === \App\Models\Ticket::class) {
+                return null;
+            }
+
             return $user->hasRole(RolesEnum::SUPER_ADMIN->value) ? true : null;
         });
 

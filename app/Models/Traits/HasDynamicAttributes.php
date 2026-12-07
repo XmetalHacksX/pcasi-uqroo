@@ -2,6 +2,8 @@
 
 namespace App\Models\Traits;
 
+use App\Casts\SafeEncryptedString;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
 
 trait HasDynamicAttributes
@@ -23,12 +25,24 @@ trait HasDynamicAttributes
             if (!empty($extra)) {
                 $existing = $model->extra_attributes;
                 if (is_string($existing)) {
-                    $existing = json_decode($existing, true) ?? [];
+                    $existing = json_decode(SafeEncryptedString::decryptValue($existing), true) ?? [];
                 } elseif (!is_array($existing)) {
                     $existing = [];
                 }
 
-                $model->extra_attributes = json_encode(array_merge($existing, $extra));
+                $encoded = json_encode(array_merge($existing, $extra));
+
+                $model->attributes['extra_attributes'] = $model->shouldEncryptExtraAttributes()
+                    ? Crypt::encryptString($encoded)
+                    : $encoded;
+            } elseif (
+                $model->shouldEncryptExtraAttributes()
+                && isset($model->attributes['extra_attributes'])
+                && is_string($model->attributes['extra_attributes'])
+                && $model->attributes['extra_attributes'] !== ''
+                && !SafeEncryptedString::isEncryptedPayload($model->attributes['extra_attributes'])
+            ) {
+                $model->attributes['extra_attributes'] = Crypt::encryptString($model->attributes['extra_attributes']);
             }
         });
 
@@ -41,12 +55,17 @@ trait HasDynamicAttributes
         });
     }
 
+    public function shouldEncryptExtraAttributes(): bool
+    {
+        return property_exists($this, 'encryptExtraAttributes') && $this->encryptExtraAttributes === true;
+    }
+
     public function unpackExtraAttributes(): void
     {
         $extra = $this->extra_attributes;
         if ($extra) {
             if (is_string($extra)) {
-                $extra = json_decode($extra, true) ?? [];
+                $extra = json_decode(SafeEncryptedString::decryptValue($extra), true) ?? [];
             }
             if (is_array($extra)) {
                 foreach ($extra as $key => $value) {
@@ -81,7 +100,8 @@ trait HasDynamicAttributes
             return [];
         }
         if (is_string($value)) {
-            return json_decode($value, true) ?? [];
+            $decrypted = SafeEncryptedString::decryptValue($value);
+            return json_decode($decrypted, true) ?? [];
         }
         return $value;
     }

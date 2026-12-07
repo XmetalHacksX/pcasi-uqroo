@@ -11,10 +11,10 @@ class TicketsByTypeChart extends ChartWidget
 {
     protected static ?int $sort = 3; // Se mostrará a un lado o debajo de la primera gráfica
 
-    // Filtro de seguridad: SOLO visible para los directivos/administradores
+    // Filtro de seguridad: visible para Directivos (solo informes), Admin y Super Admin
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value]);
+        return auth()->check() && auth()->user()->hasAnyRole(RolesEnum::globalReportRoles());
     }
 
     public function getHeading(): string

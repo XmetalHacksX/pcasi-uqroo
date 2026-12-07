@@ -14,18 +14,15 @@ class TicketsStatusChart extends ChartWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value,
-            RolesEnum::RESPONSABLE_SGC->value,
-            RolesEnum::RESPONSABLE_GENERO->value,
-            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value,
+        return auth()->check() && auth()->user()->hasAnyRole([
+            ...RolesEnum::globalReportRoles(),
+            ...RolesEnum::responsibleRoles(),
         ]);
     }
 
     public function getHeading(): string
     {
-        return auth()->check() && auth()->user()->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])
+        return auth()->check() && auth()->user()->hasAnyRole(RolesEnum::globalReportRoles())
             ? 'Resumen Global de Estatus (UQROO)'
             : 'Resumen de Estatus (Mi Área)';
     }
@@ -36,11 +33,11 @@ class TicketsStatusChart extends ChartWidget
     }
 
     /**
-     * Query base filtrada por rol Y por campus asignado (igual que TicketResource).
+     * Query base para informes filtrada por rol (y campus para responsables).
      */
     protected function getBaseQuery(): Builder
     {
-        return Ticket::query()->visibleTo(auth()->user());
+        return Ticket::query()->forReports(auth()->user());
     }
 
     protected function getData(): array

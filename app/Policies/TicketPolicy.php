@@ -4,24 +4,38 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
-use Illuminate\Foundation\Auth\User as AuthUser;
-use App\Models\Ticket;
 use App\Enums\RolesEnum;
+use App\Models\Ticket;
 use Illuminate\Auth\Access\HandlesAuthorization;
+use Illuminate\Foundation\Auth\User as AuthUser;
 
 class TicketPolicy
 {
     use HandlesAuthorization;
-    
+
+    /**
+     * Directivos (solo informes) y Administradores del sistema no acceden al listado
+     * operativo de expedientes ajenos; únicamente Super Admin, Responsables de área
+     * y Usuarios (para sus propios reportes) ven el módulo de Tickets.
+     */
     public function viewAny(AuthUser $authUser): bool
     {
-        return $authUser->hasAnyRole([
+        if ($authUser->hasAnyRole([
             RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value,
             RolesEnum::RESPONSABLE_SGC->value,
             RolesEnum::RESPONSABLE_GENERO->value,
-            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value
-        ]) || $authUser->can('ViewAny:Ticket');
+            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value,
+            RolesEnum::USUARIO->value,
+        ])) {
+            return true;
+        }
+
+        // Directivo y Admin sin rol operativo: solo ven Dashboard de informes (y catálogos en el caso de Admin)
+        if ($authUser->hasAnyRole([RolesEnum::DIRECTIVO->value, RolesEnum::ADMIN->value])) {
+            return false;
+        }
+
+        return $authUser->can('ViewAny:Ticket');
     }
 
     public function view(AuthUser $authUser, Ticket $ticket): bool
@@ -31,42 +45,75 @@ class TicketPolicy
 
     public function create(AuthUser $authUser): bool
     {
+        // El perfil Directivo es exclusivamente de consulta de informes
+        if (
+            $authUser->hasRole(RolesEnum::DIRECTIVO->value)
+            && ! $authUser->hasAnyRole([
+                RolesEnum::SUPER_ADMIN->value,
+                RolesEnum::USUARIO->value,
+                ...RolesEnum::responsibleRoles(),
+            ])
+        ) {
+            return false;
+        }
+
         return true;
     }
 
     public function update(AuthUser $authUser, Ticket $ticket): bool
     {
-        return $this->userHasAccessToTicket($authUser, $ticket);
+        return $this->canManageTicket($authUser, $ticket);
     }
 
     /**
-     * Valida de manera estricta si un usuario tiene acceso a un ticket
-     * basado en su rol y en los campus que tiene asignados.
+     * Determina si el usuario puede autoasignarse o reasignar el ticket a otro responsable.
+     */
+    public function assign(AuthUser $authUser, Ticket $ticket): bool
+    {
+        return $this->canManageTicket($authUser, $ticket);
+    }
+
+    /**
+     * Determina si el usuario puede escribir y leer notas internas de seguimiento.
+     */
+    public function addInternalNote(AuthUser $authUser, Ticket $ticket): bool
+    {
+        return $this->canManageTicket($authUser, $ticket);
+    }
+
+    /**
+     * Valida de manera estricta si un usuario tiene acceso de consulta a un expediente,
+     * aplicando principio de mínimo privilegio y aislamiento estricto para GÉNERO.
      */
     private function userHasAccessToTicket(AuthUser $authUser, Ticket $ticket): bool
     {
-        // 1. Super Admin y Admin tienen acceso a absolutamente todo
-        if ($authUser->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
-            return true;
-        }
-
-        // 2. El reportador (usuario común) tiene acceso a su propio ticket
+        // 1. El reportador siempre tiene acceso a su propio ticket
         if ($authUser->id === $ticket->reporter_id) {
             return true;
         }
 
-        // Obtener los IDs de los campus asignados al responsable
-        $campusIds = $authUser->campuses->pluck('id')->toArray();
+        return $this->canManageTicket($authUser, $ticket);
+    }
 
-        // 3. Validación estricta por grupo de ticket
+    /**
+     * Valida si el usuario tiene autoridad operativa (responsable del área+campus,
+     * o super_admin en áreas no confidenciales).
+     *
+     * Los casos de GÉNERO están blindados: ni siquiera admin, directivo o super_admin
+     * pueden abrirlos si no poseen explícitamente el rol responsable_genero y el campus.
+     */
+    public function canManageTicket(AuthUser $authUser, Ticket $ticket): bool
+    {
+        $campusIds = $authUser->campuses()->pluck('campuses.id')->toArray();
+
+        // 1. GÉNERO: aislamiento estricto (solo responsable_genero del campus correspondiente)
         if ($ticket->ticket_group === 'GENERO') {
-            // Solo el responsable de género de los campus asignados puede verlo
-            if (!$authUser->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
+            if (! $authUser->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
                 return false;
             }
 
             $detail = $ticket->ticketGenderDetail;
-            if (!$detail) {
+            if (! $detail) {
                 return false;
             }
 
@@ -75,28 +122,33 @@ class TicketPolicy
                 || ($detail->academicDivision && in_array($detail->academicDivision->campus_id, $campusIds));
         }
 
+        // 2. Super Admin puede supervisar y gestionar SGC e Infraestructura
+        if ($authUser->hasRole(RolesEnum::SUPER_ADMIN->value)) {
+            return true;
+        }
+
+        // 3. Infraestructura: solo responsable_infraestructura del campus
         if ($ticket->ticket_group === 'INFRAESTRUCTURA') {
-            // Solo el responsable de infraestructura de los campus asignados puede verlo
-            if (!$authUser->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
+            if (! $authUser->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
                 return false;
             }
 
             $detail = $ticket->ticketInfraDetail;
-            if (!$detail) {
+            if (! $detail) {
                 return false;
             }
 
             return in_array($detail->campus_id, $campusIds);
         }
 
+        // 4. SGC: solo responsable_sgc del campus
         if ($ticket->ticket_group === 'SGC') {
-            // Solo el responsable de SGC de los campus asignados puede verlo
-            if (!$authUser->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
+            if (! $authUser->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
                 return false;
             }
 
             $detail = $ticket->ticketSgcDetail;
-            if (!$detail) {
+            if (! $detail) {
                 return false;
             }
 
@@ -109,57 +161,44 @@ class TicketPolicy
 
     public function delete(AuthUser $authUser, Ticket $ticket): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('Delete:Ticket');
+        if ($ticket->ticket_group === 'GENERO') {
+            return false;
+        }
+
+        return $authUser->hasRole(RolesEnum::SUPER_ADMIN->value);
     }
 
     public function restore(AuthUser $authUser, Ticket $ticket): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('Restore:Ticket');
+        if ($ticket->ticket_group === 'GENERO') {
+            return false;
+        }
+
+        return $authUser->hasRole(RolesEnum::SUPER_ADMIN->value);
     }
 
     public function forceDelete(AuthUser $authUser, Ticket $ticket): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('ForceDelete:Ticket');
+        return false;
     }
 
     public function forceDeleteAny(AuthUser $authUser): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('ForceDeleteAny:Ticket');
+        return false;
     }
 
     public function restoreAny(AuthUser $authUser): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('RestoreAny:Ticket');
+        return $authUser->hasRole(RolesEnum::SUPER_ADMIN->value);
     }
 
     public function replicate(AuthUser $authUser, Ticket $ticket): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('Replicate:Ticket');
+        return false;
     }
 
     public function reorder(AuthUser $authUser): bool
     {
-        return $authUser->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value
-        ]) || $authUser->can('Reorder:Ticket');
+        return $authUser->hasRole(RolesEnum::SUPER_ADMIN->value);
     }
 }

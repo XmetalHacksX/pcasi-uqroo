@@ -11,6 +11,7 @@ use App\Enums\RolesEnum;
 use App\Observers\TicketObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 
 #[ObservedBy(TicketObserver::class)]
@@ -112,46 +113,140 @@ class Ticket extends Model
     }
 
     /**
-     * Filtra tickets según el rol y campus asignados al usuario.
+     * Filtra tickets para informes/estadísticas agregadas (sin exponer expedientes individuales).
+     * Super Admin, Admin y Directivo acceden a los totales globales del sistema.
      */
-    public function scopeVisibleTo(Builder $query, User $user): Builder
+    public function scopeForReports(Builder $query, User $user): Builder
     {
-        if ($user->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
+        if ($user->hasAnyRole(RolesEnum::globalReportRoles())) {
             return $query;
         }
 
-        $campusIds = $user->campuses->pluck('id');
+        return $this->scopeVisibleTo($query, $user);
+    }
 
-        if ($user->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
-            return $query
-                ->where('ticket_group', 'INFRAESTRUCTURA')
-                ->whereHas('ticketInfraDetail', fn ($q) => $q->whereIn('campus_id', $campusIds));
-        }
+    /**
+     * Filtra expedientes visibles según el rol, el campus asignado y el aislamiento
+     * estricto de confidencialidad para denuncias de Género.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        $campusIds = $user->campuses()->pluck('campuses.id');
+        $isSuperAdmin = $user->hasRole(RolesEnum::SUPER_ADMIN->value);
+        $isRespInfra = $user->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value);
+        $isRespSgc = $user->hasRole(RolesEnum::RESPONSABLE_SGC->value);
+        $isRespGenero = $user->hasRole(RolesEnum::RESPONSABLE_GENERO->value);
 
-        if ($user->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
-            return $query
-                ->where('ticket_group', 'SGC')
-                ->whereHas('ticketSgcDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn ($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn ($d) => $d->whereIn('campus_id', $campusIds));
-                    });
+        return $query->where(function (Builder $visibility) use (
+            $user,
+            $campusIds,
+            $isSuperAdmin,
+            $isRespInfra,
+            $isRespSgc,
+            $isRespGenero,
+        ) {
+            // Todo usuario puede ver sus propios reportes levantados
+            $visibility->where('reporter_id', $user->id);
+
+            // Super Admin puede supervisar expedientes operativos no confidenciales (SGC e Infraestructura).
+            // Los casos de GÉNERO requieren explícitamente el rol responsable_genero + campus.
+            if ($isSuperAdmin) {
+                $visibility->orWhereIn('ticket_group', ['SGC', 'INFRAESTRUCTURA']);
+            }
+
+            if ($isRespInfra && $campusIds->isNotEmpty()) {
+                $visibility->orWhere(function (Builder $q) use ($campusIds) {
+                    $q->where('ticket_group', 'INFRAESTRUCTURA')
+                        ->whereHas('ticketInfraDetail', fn ($d) => $d->whereIn('campus_id', $campusIds));
                 });
-        }
+            }
 
-        if ($user->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
-            return $query
-                ->where('ticket_group', 'GENERO')
-                ->whereHas('ticketGenderDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn ($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn ($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereIn('campus_id', $campusIds);
-                    });
+            if ($isRespSgc && $campusIds->isNotEmpty()) {
+                $visibility->orWhere(function (Builder $q) use ($campusIds) {
+                    $q->where('ticket_group', 'SGC')
+                        ->whereHas('ticketSgcDetail', function ($d) use ($campusIds) {
+                            $d->where(function ($sub) use ($campusIds) {
+                                $sub->whereHas('department', fn ($dep) => $dep->whereIn('campus_id', $campusIds))
+                                    ->orWhereHas('academicDivision', fn ($div) => $div->whereIn('campus_id', $campusIds));
+                            });
+                        });
                 });
+            }
+
+            if ($isRespGenero && $campusIds->isNotEmpty()) {
+                $visibility->orWhere(function (Builder $q) use ($campusIds) {
+                    $q->where('ticket_group', 'GENERO')
+                        ->whereHas('ticketGenderDetail', function ($d) use ($campusIds) {
+                            $d->where(function ($sub) use ($campusIds) {
+                                $sub->whereHas('department', fn ($dep) => $dep->whereIn('campus_id', $campusIds))
+                                    ->orWhereHas('academicDivision', fn ($div) => $div->whereIn('campus_id', $campusIds))
+                                    ->orWhereIn('campus_id', $campusIds);
+                            });
+                        });
+                });
+            }
+        });
+    }
+
+    /**
+     * Resuelve el campus principal al que pertenece este ticket según su detalle.
+     */
+    public function resolveCampusId(): ?int
+    {
+        return match ($this->ticket_group) {
+            'INFRAESTRUCTURA' => $this->ticketInfraDetail?->campus_id,
+            'GENERO' => $this->ticketGenderDetail?->campus_id
+                ?? $this->ticketGenderDetail?->department?->campus_id
+                ?? $this->ticketGenderDetail?->academicDivision?->campus_id,
+            'SGC' => $this->ticketSgcDetail?->department?->campus_id
+                ?? $this->ticketSgcDetail?->academicDivision?->campus_id,
+            default => null,
+        };
+    }
+
+    /**
+     * Devuelve únicamente los responsables activos elegibles para atender o recibir
+     * la asignación de este ticket (misma área y mismo campus).
+     *
+     * @return EloquentCollection<int, User>
+     */
+    public function eligibleAssignees(): EloquentCollection
+    {
+        $requiredRole = RolesEnum::forTicketGroup((string) $this->ticket_group);
+
+        if (! $requiredRole) {
+            return new EloquentCollection();
         }
 
-        return $query->where('reporter_id', $user->id);
+        $query = User::query()
+            ->where('is_active', true)
+            ->role($requiredRole->value)
+            ->orderBy('name');
+
+        $campusId = $this->resolveCampusId();
+
+        if ($campusId !== null) {
+            $query->whereHas('campuses', fn (Builder $q) => $q->where('campuses.id', $campusId));
+        }
+
+        return $query->get();
+    }
+
+    /**
+     * Registra un evento de auditoría en el historial del ticket.
+     */
+    public function recordAudit(
+        string $action,
+        ?string $oldValue = null,
+        ?string $newValue = null,
+        ?int $userId = null,
+    ): TicketHistory {
+        return $this->ticketHistories()->create([
+            'user_id' => $userId ?? auth()->id() ?? $this->reporter_id,
+            'action' => $action,
+            'old_value' => $oldValue,
+            'new_value' => $newValue,
+        ]);
     }
 
     /**

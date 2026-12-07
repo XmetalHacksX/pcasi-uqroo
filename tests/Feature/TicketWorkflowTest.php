@@ -243,8 +243,8 @@ class TicketWorkflowTest extends TestCase
         // 1. Reportador del ticket: SÍ tiene acceso
         $this->assertTrue(Gate::forUser($userReporter)->allows('view', $ticketGenero));
 
-        // 2. Super Admin: SÍ tiene acceso
-        $this->assertTrue(Gate::forUser($superAdmin)->allows('view', $ticketGenero));
+        // 2. Super Admin SIN rol responsable_genero: NO tiene acceso a expedientes confidenciales de Género
+        $this->assertFalse(Gate::forUser($superAdmin)->allows('view', $ticketGenero));
 
         // 3. Responsable de Género de Campus A (mismo campus): SÍ tiene acceso
         $this->assertTrue(Gate::forUser($userGeneroA)->allows('view', $ticketGenero));

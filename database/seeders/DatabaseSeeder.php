@@ -36,6 +36,21 @@ class DatabaseSeeder extends Seeder
             $superAdminRole->syncPermissions($allPermissions);
         }
 
+        // 3.1 Admin del Sistema: administra catálogos, usuarios y formularios, SIN acceso a expedientes de Tickets
+        $adminRole = Role::where('name', RolesEnum::ADMIN->value)->first();
+        if ($adminRole && $allPermissions->isNotEmpty()) {
+            $systemPermissions = $allPermissions->reject(
+                fn (Permission $permission) => str_ends_with($permission->name, ':Ticket')
+            );
+            $adminRole->syncPermissions($systemPermissions);
+        }
+
+        // 3.2 Directivo (Solo Informes): sin permisos sobre catálogos ni expedientes; únicamente consulta Dashboard/Informes
+        $directivoRole = Role::where('name', RolesEnum::DIRECTIVO->value)->first();
+        if ($directivoRole) {
+            $directivoRole->syncPermissions([]);
+        }
+
         // 4. Super administradores
         //    Formato en .env:  SUPER_ADMINS="correo1|Nombre 1,correo2|Nombre 2"
         //    Contraseña:       SUPER_ADMIN_PASSWORD=...

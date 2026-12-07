@@ -34,60 +34,14 @@ class TicketResource extends Resource
 
     /**
      * FILTRO DE SEGURIDAD:
-     * Restringe la visibilidad de tickets por rol Y por campus asignado al responsable.
+     * Restringe la visibilidad de expedientes según rol, campus y aislamiento
+     * estricto de confidencialidad (centralizado en Ticket::scopeVisibleTo).
      */
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery()->with(['reporter', 'status']);
-        $user  = auth()->user();
-
-        // 1. Super Admin y Admin ven absolutamente todo
-        if ($user->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
-            return $query;
-        }
-
-        // Obtenemos los campus asignados al responsable (tabla campus_user)
-        $campusIds = $user->campuses->pluck('id');
-
-        // 2. Responsable de Infraestructura:
-        //    Solo ve tickets de Infraestructura cuyo campus_id está en sus campus asignados.
-        if ($user->hasRole(RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value)) {
-            return $query
-                ->where('ticket_group', 'INFRAESTRUCTURA')
-                ->whereHas('ticketInfraDetail', fn($q) => $q->whereIn('campus_id', $campusIds));
-        }
-
-        // 3. Responsable SGC:
-        //    Ve tickets SGC donde el departamento o la división académica pertenece a sus campus.
-        if ($user->hasRole(RolesEnum::RESPONSABLE_SGC->value)) {
-            return $query
-                ->where('ticket_group', 'SGC')
-                ->whereHas('ticketSgcDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        // Vía área administrativa: department -> campus_id
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            // Vía área académica: academic_division -> campus_id
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds));
-                    });
-                });
-        }
-
-        // 4. Responsable de Género:
-        //    Ve tickets de Género donde el departamento o la división académica pertenece a sus campus.
-        if ($user->hasRole(RolesEnum::RESPONSABLE_GENERO->value)) {
-            return $query
-                ->where('ticket_group', 'GENERO')
-                ->whereHas('ticketGenderDetail', function ($q) use ($campusIds) {
-                    $q->where(function ($sub) use ($campusIds) {
-                        $sub->whereHas('department', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereHas('academicDivision', fn($d) => $d->whereIn('campus_id', $campusIds))
-                            ->orWhereIn('campus_id', $campusIds);
-                    });
-                });
-        }
-
-        // 5. Usuario común: solo ve sus propios reportes
-        return $query->where('reporter_id', $user->id);
+        return parent::getEloquentQuery()
+            ->with(['reporter', 'status', 'assignedTo'])
+            ->visibleTo(auth()->user());
     }
 
     public static function form(Schema $schema): Schema

@@ -86,6 +86,12 @@
         <div class="subtitle">Comprobante de Reporte</div>
     </div>
 
+    @if($ticket->ticket_group === 'GENERO')
+        <div style="background-color: #fef2f2; border: 1px solid #dc2626; border-left: 5px solid #dc2626; color: #7f1d1d; padding: 10px 12px; margin-bottom: 15px; font-size: 11px;">
+            <strong>DOCUMENTO ESTRICTAMENTE CONFIDENCIAL</strong> — Protegido bajo protocolo institucional de prevención y atención a la violencia de género. Su distribución no autorizada está prohibida.
+        </div>
+    @endif
+
     <table class="table">
         <tr>
             <th>Folio Institucional</th>

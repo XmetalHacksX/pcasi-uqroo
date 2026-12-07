@@ -27,10 +27,10 @@ class ListTickets extends ListRecords
     {
         $user = Auth::user();
 
-        // ── SUPER ADMIN Y ADMIN ──
-        if ($user->hasAnyRole([RolesEnum::SUPER_ADMIN->value, RolesEnum::ADMIN->value])) {
+        // ── SUPER ADMIN (sin rol responsable específico) ──
+        if ($user->hasRole(RolesEnum::SUPER_ADMIN->value) && ! $user->hasAnyRole(RolesEnum::responsibleRoles())) {
             return [
-                'todos' => Tab::make('Visión Global')
+                'todos' => Tab::make('Visión Operativa')
                     ->badge(fn() => TicketResource::getEloquentQuery()->count())
                     ->modifyQueryUsing(fn(Builder $query) => $query),
 
@@ -47,7 +47,7 @@ class ListTickets extends ListRecords
                             ->where('status_id', StatusEnum::NUEVO->id())
                     ),
 
-                'en_proceso_global' => Tab::make('En Proceso Global')
+                'en_proceso_global' => Tab::make('En Proceso')
                     ->badge(
                         fn() => TicketResource::getEloquentQuery()
                             ->whereNotNull('assigned_to_id')
@@ -63,11 +63,7 @@ class ListTickets extends ListRecords
         }
 
         // ── RESPONSABLES DE ÁREA ──
-        if ($user->hasAnyRole([
-            RolesEnum::RESPONSABLE_SGC->value,
-            RolesEnum::RESPONSABLE_GENERO->value,
-            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value
-        ])) {
+        if ($user->hasAnyRole(RolesEnum::responsibleRoles())) {
             return [
                 'bandeja_entrada' => Tab::make('Bandeja de Entrada')
                     ->badge(

@@ -6,11 +6,31 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+use App\Casts\SafeEncryptedString;
 use App\Models\Traits\HasDynamicAttributes;
 
 class TicketGenderDetail extends Model
 {
     use HasFactory, HasDynamicAttributes;
+
+    /**
+     * Cifra también cualquier campo dinámico extra guardado en extra_attributes.
+     */
+    protected bool $encryptExtraAttributes = true;
+
+    /**
+     * Campos confidenciales que se cifran en reposo (AES-256) en la base de datos.
+     *
+     * @var array<int, string>
+     */
+    public const ENCRYPTED_COLUMNS = [
+        'reported_person_name',
+        'reported_person_details',
+        'chronological_narrative',
+        'extended_narrative',
+        'witnesses_details',
+        'communication_results',
+    ];
 
     /**
      * The attributes that are mass assignable.
@@ -51,6 +71,12 @@ class TicketGenderDetail extends Model
         return [
             'id' => 'integer',
             'ticket_id' => 'integer',
+            'reported_person_name' => SafeEncryptedString::class,
+            'reported_person_details' => SafeEncryptedString::class,
+            'chronological_narrative' => SafeEncryptedString::class,
+            'extended_narrative' => SafeEncryptedString::class,
+            'witnesses_details' => SafeEncryptedString::class,
+            'communication_results' => SafeEncryptedString::class,
             'has_evidence' => 'boolean',
             'needs_psychological_support' => 'boolean',
             'communicated_to' => 'array',

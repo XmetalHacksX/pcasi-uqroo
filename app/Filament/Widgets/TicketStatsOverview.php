@@ -12,11 +12,11 @@ use Illuminate\Database\Eloquent\Builder;
 class TicketStatsOverview extends BaseWidget
 {
     /**
-     * Construye la query base filtrada por rol Y por campus asignado.
+     * Construye la query base para informes filtrada por rol (y campus para responsables).
      */
     protected function getBaseQuery(): Builder
     {
-        return Ticket::query()->visibleTo(auth()->user());
+        return Ticket::query()->forReports(auth()->user());
     }
 
     protected function getStats(): array
@@ -25,11 +25,8 @@ class TicketStatsOverview extends BaseWidget
         $currentYear = now()->year;
 
         $tituloTotal = $user->hasAnyRole([
-            RolesEnum::SUPER_ADMIN->value,
-            RolesEnum::ADMIN->value,
-            RolesEnum::RESPONSABLE_SGC->value,
-            RolesEnum::RESPONSABLE_GENERO->value,
-            RolesEnum::RESPONSABLE_INFRAESTRUCTURA->value,
+            ...RolesEnum::globalReportRoles(),
+            ...RolesEnum::responsibleRoles(),
         ]) ? 'Total de Tickets' : 'Mis Reportes';
 
         $currentYearCount = $this->getBaseQuery()->forYear($currentYear)->count();

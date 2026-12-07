@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncryptedString;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,7 @@ class TicketComment extends Model
             'id' => 'integer',
             'ticket_id' => 'integer',
             'user_id' => 'integer',
+            'body' => SafeEncryptedString::class,
             'is_internal' => 'boolean',
         ];
     }
